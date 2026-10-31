@@ -31,7 +31,9 @@ status)
 		"$running" "$pid" "$TS_TUN_MODE" "$tun" "$(tailscale version | head -n 1)"
 	;;
 start | restart)
-	sleep 1
+	# Like the real one: the daemon is down for a few seconds.
+	: >"$STATE/stopped"
+	sleep 3
 	rm -f "$STATE/stopped"
 	echo "tailscaled started"
 	;;

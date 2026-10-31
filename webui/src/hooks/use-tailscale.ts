@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 
@@ -69,11 +69,12 @@ export function useLogs(kind: LogKind, { follow = true } = {}) {
 // changed.
 export function useAction<T = void>(
   fn: (arg: T) => Promise<unknown>,
-  { success }: { success?: string } = {},
+  { success, mutationKey }: { success?: string; mutationKey?: readonly unknown[] } = {},
 ) {
   const { t } = useTranslation()
   const client = useQueryClient()
   return useMutation({
+    mutationKey,
     mutationFn: fn,
     onSuccess: () => {
       if (success) toast.success(success)
@@ -83,4 +84,27 @@ export function useAction<T = void>(
     },
     onSettled: () => client.invalidateQueries(),
   })
+}
+
+export type ServiceOp = "start" | "stop" | "restart"
+
+const serviceOps: Record<ServiceOp, () => Promise<unknown>> = {
+  start: api.start,
+  stop: api.stop,
+  restart: api.restart,
+}
+
+// useServiceAction starts, stops or restarts the daemon. While one runs,
+// useServiceOp reports it everywhere, so the UI can show it and hold off
+// other actions; tsctl refuses overlapping ones too.
+export function useServiceAction(op: ServiceOp, options: { success?: string } = {}) {
+  return useAction(serviceOps[op], { ...options, mutationKey: ["service", op] })
+}
+
+export function useServiceOp(): ServiceOp | undefined {
+  const ops = useMutationState({
+    filters: { mutationKey: ["service"], status: "pending" },
+    select: (m) => m.options.mutationKey?.[1] as ServiceOp,
+  })
+  return ops[0]
 }

@@ -13,9 +13,9 @@ import {
 } from "@/components/ui/empty"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
-import { useAction, useService, useStatus } from "@/hooks/use-tailscale"
-import { api } from "@/lib/api"
+import { useService, useServiceAction, useServiceOp, useStatus, type ServiceOp } from "@/hooks/use-tailscale"
 import { BridgeMissingError } from "@/lib/exec"
+import { cn } from "@/lib/utils"
 import type { Status } from "@/lib/types"
 
 export function PageSkeleton() {
@@ -53,7 +53,7 @@ export function ErrorState({ error, onRetry }: { error: Error; onRetry: () => vo
 
 function ServiceStopped() {
   const { t } = useTranslation()
-  const start = useAction(api.start, { success: t("service.started") })
+  const start = useServiceAction("start", { success: t("service.started") })
   return (
     <Empty>
       <EmptyHeader>
@@ -73,16 +73,55 @@ function ServiceStopped() {
   )
 }
 
+// ServiceBusy is shown while the daemon is being started, stopped or
+// restarted and there is nothing older to show.
+export function ServiceBusy({ op }: { op: ServiceOp }) {
+  const { t } = useTranslation()
+  return (
+    <Empty>
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <Spinner />
+        </EmptyMedia>
+        <EmptyTitle>{t(`service.ops.${op}`)}</EmptyTitle>
+        <EmptyDescription>{t("service.busyDesc")}</EmptyDescription>
+      </EmptyHeader>
+    </Empty>
+  )
+}
+
+// Frozen shows the last known content, disabled, while a service action
+// runs, so the page neither jumps nor offers actions that would collide.
+// Render it whether frozen or not: a wrapper that comes and goes would
+// remount the content and lose its state.
+export function Frozen({ frozen, children }: { frozen: boolean; children: ReactNode }) {
+  return (
+    <fieldset
+      disabled={frozen}
+      aria-busy={frozen}
+      className={cn("min-w-0 transition-opacity", frozen && "pointer-events-none opacity-60")}
+    >
+      {children}
+    </fieldset>
+  )
+}
+
 // RequireService renders children with the current status once the daemon
 // is running and has answered, and the matching placeholder until then.
+// During a start, stop or restart it keeps the last status, frozen.
 export function RequireService({ children }: { children: (status: Status) => ReactNode }) {
   const service = useService()
   const status = useStatus()
+  const op = useServiceOp()
 
-  if (service.isPending) return <PageSkeleton />
-  if (service.isError) return <ErrorState error={service.error} onRetry={() => service.refetch()} />
-  if (!service.data.running) return <ServiceStopped />
-  if (status.isPending) return <PageSkeleton />
-  if (status.isError) return <ErrorState error={status.error} onRetry={() => status.refetch()} />
-  return children(status.data)
+  if (!op) {
+    if (service.isPending) return <PageSkeleton />
+    if (service.isError) return <ErrorState error={service.error} onRetry={() => service.refetch()} />
+    if (!service.data.running) return <ServiceStopped />
+    if (status.isPending) return <PageSkeleton />
+    if (status.isError) return <ErrorState error={status.error} onRetry={() => status.refetch()} />
+  } else if (!status.data) {
+    return <ServiceBusy op={op} />
+  }
+  return <Frozen frozen={op !== undefined}>{children(status.data!)}</Frozen>
 }

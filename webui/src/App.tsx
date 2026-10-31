@@ -6,7 +6,8 @@ import { ErrorBoundary } from "@/components/error-boundary"
 import { StatusDot } from "@/components/status-dot"
 import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { useService, useStatus } from "@/hooks/use-tailscale"
+import { Spinner } from "@/components/ui/spinner"
+import { useService, useServiceOp, useStatus } from "@/hooks/use-tailscale"
 import { cn } from "@/lib/utils"
 import { DevicesPage } from "@/pages/devices"
 import { OverviewPage } from "@/pages/overview"
@@ -84,7 +85,16 @@ function StateBadge() {
   const { t } = useTranslation()
   const service = useService()
   const status = useStatus()
+  const op = useServiceOp()
 
+  if (op) {
+    return (
+      <Badge variant="secondary" className="ml-auto">
+        <Spinner data-icon="inline-start" />
+        {t(`service.ops.${op}`)}
+      </Badge>
+    )
+  }
   if (!service.data) return null
   const state = service.data.running ? status.data?.BackendState : undefined
   if (service.data.running && !state) return null

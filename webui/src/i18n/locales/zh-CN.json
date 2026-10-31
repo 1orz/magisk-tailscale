@@ -33,7 +33,13 @@
     "stoppedDesc": "启动服务后才能连接到 tailnet。",
     "start": "启动服务",
     "started": "服务已启动",
-    "loadFailed": "无法读取服务状态"
+    "loadFailed": "无法读取服务状态",
+    "ops": {
+      "start": "正在启动…",
+      "stop": "正在停止…",
+      "restart": "正在重启…"
+    },
+    "busyDesc": "服务恢复前，页面上的操作暂不可用。"
   },
   "overview": {
     "connect": "连接到 tailnet",
@@ -150,7 +156,8 @@
       "restarted": "服务已重启",
       "stopped": "服务已停止",
       "stopConfirmTitle": "停止服务？",
-      "stopConfirmDesc": "停止后本机会断开 tailnet，经由 tailnet 的连接（例如 adb）也会中断。"
+      "stopConfirmDesc": "停止后本机会断开 tailnet，经由 tailnet 的连接（例如 adb）也会中断。",
+      "restartNow": "立即重启"
     },
     "ui": {
       "title": "界面",

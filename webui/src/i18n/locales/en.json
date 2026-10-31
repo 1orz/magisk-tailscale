@@ -33,7 +33,13 @@
     "stoppedDesc": "Start the service to connect to your tailnet.",
     "start": "Start service",
     "started": "Service started",
-    "loadFailed": "Couldn't read the service status"
+    "loadFailed": "Couldn't read the service status",
+    "ops": {
+      "start": "Starting…",
+      "stop": "Stopping…",
+      "restart": "Restarting…"
+    },
+    "busyDesc": "Actions are paused until the service is back."
   },
   "overview": {
     "connect": "Connect to tailnet",
@@ -150,7 +156,8 @@
       "restarted": "Service restarted",
       "stopped": "Service stopped",
       "stopConfirmTitle": "Stop the service?",
-      "stopConfirmDesc": "This device leaves the tailnet, and connections over it (such as adb) drop."
+      "stopConfirmDesc": "This device leaves the tailnet, and connections over it (such as adb) drop.",
+      "restartNow": "Restart now"
     },
     "ui": {
       "title": "Appearance",

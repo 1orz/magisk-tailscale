@@ -33,7 +33,13 @@
     "stoppedDesc": "tailnet に接続するには、サービスを起動してください。",
     "start": "サービスを起動",
     "started": "サービスを起動しました",
-    "loadFailed": "サービスの状態を取得できません"
+    "loadFailed": "サービスの状態を取得できません",
+    "ops": {
+      "start": "起動しています…",
+      "stop": "停止しています…",
+      "restart": "再起動しています…"
+    },
+    "busyDesc": "サービスが戻るまで操作はできません。"
   },
   "overview": {
     "connect": "tailnet に接続",
@@ -150,7 +156,8 @@
       "restarted": "サービスを再起動しました",
       "stopped": "サービスを停止しました",
       "stopConfirmTitle": "サービスを停止しますか？",
-      "stopConfirmDesc": "このデバイスは tailnet から切断され、tailnet 経由の接続（adb など）も切れます。"
+      "stopConfirmDesc": "このデバイスは tailnet から切断され、tailnet 経由の接続（adb など）も切れます。",
+      "restartNow": "今すぐ再起動"
     },
     "ui": {
       "title": "表示",

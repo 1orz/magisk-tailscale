@@ -12,7 +12,8 @@ import { useTranslation } from "react-i18next"
 
 import { LoginDrawer } from "@/components/login-drawer"
 import { useTheme, type Theme } from "@/components/theme-provider"
-import { Alert, AlertDescription } from "@/components/ui/alert"
+import { Frozen } from "@/components/require-service"
+import { Alert, AlertAction, AlertTitle } from "@/components/ui/alert"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -56,7 +57,16 @@ import {
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { useAction, useConfig, usePrefs, useProfiles, useService, useStatus } from "@/hooks/use-tailscale"
+import {
+  useAction,
+  useConfig,
+  usePrefs,
+  useProfiles,
+  useService,
+  useServiceAction,
+  useServiceOp,
+  useStatus,
+} from "@/hooks/use-tailscale"
 import {
   languageNames,
   languagePreference,
@@ -79,24 +89,34 @@ export function SettingsPage() {
   const service = useService()
   const status = useStatus()
   const prefs = usePrefs()
-  const ready = service.data?.running && status.data && prefs.data
-  const loggedIn = ready && status.data?.BackendState !== "NeedsLogin"
+  const op = useServiceOp()
+  // During a start, stop or restart the daemon briefly isn't running; keep
+  // its cards, frozen with their last values, instead of letting the page
+  // collapse and come back.
+  const running = service.data?.running || op !== undefined
+  const loggedIn = running && status.data?.BackendState !== "NeedsLogin"
 
   return (
     <div className="flex flex-col gap-4">
       {loggedIn && status.data && prefs.data && (
-        <>
-          <ExitNodeCard status={status.data} prefs={prefs.data} />
-          <AdvertiseCard prefs={prefs.data} />
-          <NetworkCard prefs={prefs.data} />
-          <DeviceNameCard status={status.data} prefs={prefs.data} />
-        </>
+        <Frozen frozen={op !== undefined}>
+          <div className="flex flex-col gap-4">
+            <ExitNodeCard status={status.data} prefs={prefs.data} />
+            <AdvertiseCard prefs={prefs.data} />
+            <NetworkCard prefs={prefs.data} />
+            <DeviceNameCard status={status.data} prefs={prefs.data} />
+          </div>
+        </Frozen>
       )}
-      <ServiceCard running={service.data?.running ?? false} />
+      <ServiceCard running={running} />
       <AppearanceCard />
       {/* Kept while running, not just logged in: adding an account passes
           through NeedsLogin, and its login drawer lives here. */}
-      {service.data?.running && <AccountCard />}
+      {running && (
+        <Frozen frozen={op !== undefined}>
+          <AccountCard />
+        </Frozen>
+      )}
       <AboutCard />
     </div>
   )
@@ -335,8 +355,10 @@ function ServiceCard({ running }: { running: boolean }) {
 
   const setMode = useAction((m: TunMode) => api.setTunMode(m), { success: t("common.saved") })
   const savePort = useAction((p: number) => api.setPort(p), { success: t("common.saved") })
-  const restart = useAction(api.restart, { success: t("settings.service.restarted") })
-  const stop = useAction(api.stop, { success: t("settings.service.stopped") })
+  const restart = useServiceAction("restart", { success: t("settings.service.restarted") })
+  const stop = useServiceAction("stop", { success: t("settings.service.stopped") })
+  const op = useServiceOp()
+  const doRestart = () => restart.mutate(undefined, { onSuccess: () => setNeedsRestart(false) })
 
   const changed = { onSuccess: () => setNeedsRestart(true) }
   const portChanged = {
@@ -355,7 +377,7 @@ function ServiceCard({ running }: { running: boolean }) {
           variant="outline"
           className="w-full"
           value={(setMode.isPending ? setMode.variables : config.data?.tunMode) ?? ""}
-          disabled={!config.data || setMode.isPending}
+          disabled={!config.data || setMode.isPending || op !== undefined}
           onValueChange={(m) => m && setMode.mutate(m as TunMode, changed)}
         >
           <ToggleGroupItem value="auto" className="flex-1">
@@ -379,11 +401,11 @@ function ServiceCard({ running }: { running: boolean }) {
             inputMode="numeric"
             onChange={(e) => setDraftPort(e.target.value)}
             aria-invalid={!portValid || undefined}
-            disabled={!config.data}
+            disabled={!config.data || op !== undefined}
           />
           <Button
             variant="outline"
-            disabled={!portValid || port === savedPort || savePort.isPending}
+            disabled={!portValid || port === savedPort || savePort.isPending || op !== undefined}
             onClick={() => savePort.mutate(Number(port), portChanged)}
           >
             {savePort.isPending && <Spinner data-icon="inline-start" />}
@@ -396,26 +418,28 @@ function ServiceCard({ running }: { running: boolean }) {
           <FieldError>{t("settings.service.portInvalid")}</FieldError>
         )}
       </Field>
-      {needsRestart && running && (
+      {needsRestart && running && !op && (
         <Alert>
-          <AlertDescription>{t("settings.service.restartNeeded")}</AlertDescription>
+          <RotateCwIcon />
+          <AlertTitle>{t("settings.service.restartNeeded")}</AlertTitle>
+          <AlertAction>
+            <Button size="sm" onClick={doRestart}>
+              {t("settings.service.restartNow")}
+            </Button>
+          </AlertAction>
         </Alert>
       )}
       <div className="flex gap-2">
-        <Button
-          className="flex-1"
-          disabled={restart.isPending || stop.isPending}
-          onClick={() => restart.mutate(undefined, { onSuccess: () => setNeedsRestart(false) })}
-        >
-          {restart.isPending ? <Spinner data-icon="inline-start" /> : <RotateCwIcon data-icon="inline-start" />}
-          {t("settings.service.restart")}
+        <Button className="flex-1" disabled={op !== undefined} onClick={doRestart}>
+          {op === "restart" ? <Spinner data-icon="inline-start" /> : <RotateCwIcon data-icon="inline-start" />}
+          {op === "restart" ? t("service.ops.restart") : t("settings.service.restart")}
         </Button>
         {running && (
           <AlertDialog>
             <AlertDialogTrigger asChild>
-              <Button variant="outline" className="flex-1" disabled={restart.isPending || stop.isPending}>
-                {stop.isPending ? <Spinner data-icon="inline-start" /> : <SquareIcon data-icon="inline-start" />}
-                {t("settings.service.stop")}
+              <Button variant="outline" className="flex-1" disabled={op !== undefined}>
+                {op === "stop" ? <Spinner data-icon="inline-start" /> : <SquareIcon data-icon="inline-start" />}
+                {op === "stop" ? t("service.ops.stop") : t("settings.service.stop")}
               </Button>
             </AlertDialogTrigger>
             <AlertDialogContent>

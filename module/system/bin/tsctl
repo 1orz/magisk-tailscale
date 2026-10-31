@@ -426,6 +426,27 @@ cmd_module_event() {
 	esac
 }
 
+# control_lock serializes start, stop and restart: another one already
+# under way makes this one fail instead of interleaving with it (e.g. a
+# restart button tapped repeatedly). The lock records its holder's pid, so
+# one left by a killed tsctl is taken over.
+CONTROL_LOCK=$RUN_DIR/control.lock
+
+control_lock() {
+	ensure_dirs
+	if ! mkdir "$CONTROL_LOCK" 2>/dev/null; then
+		_holder=$(cat "$CONTROL_LOCK/pid" 2>/dev/null)
+		if [ -n "$_holder" ] && proc_alive "$_holder"; then
+			echo "another start, stop or restart is in progress" >&2
+			return 1
+		fi
+		rm -rf "$CONTROL_LOCK"
+		mkdir "$CONTROL_LOCK" 2>/dev/null || return 1
+	fi
+	echo $$ >"$CONTROL_LOCK/pid"
+	trap 'rm -rf "$CONTROL_LOCK"' EXIT
+}
+
 usage() {
 	sed -n '2,18s/^# \{0,1\}//p' "$0"
 }
@@ -433,9 +454,9 @@ usage() {
 cmd=${1:-}
 [ "$#" -gt 0 ] && shift
 case "$cmd" in
-start) cmd_start ;;
-stop) cmd_stop ;;
-restart) cmd_stop && cmd_start ;;
+start) control_lock && cmd_start ;;
+stop) control_lock && cmd_stop ;;
+restart) control_lock && cmd_stop && cmd_start ;;
 status) cmd_status "$@" ;;
 is-running) supervisor_running ;;
 log) cmd_log "$@" ;;
