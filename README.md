@@ -116,6 +116,10 @@ GO=go make      # 使用本机 go 而不是上游钉死的工具链
 
 版本号格式为 `v<tailscale 版本>-r<模块修订号>`，versionCode 计算方式为 `major·10⁷ + minor·10⁴ + patch·10² + rev`。
 
+## 致谢
+
+- [anasfanani/magisk-tailscaled](https://github.com/anasfanani/magisk-tailscaled)：在 Magisk / KernelSU 下运行 tailscaled 的先行项目，本项目参考了它的思路。
+
 ## License
 
 BSD-3-Clause，与上游 Tailscale 相同。
