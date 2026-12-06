@@ -4,11 +4,26 @@
 
 - 直接构建自 [tailscale/tailscale](https://github.com/tailscale/tailscale) 官方源码（`GOOS=linux`、arm64、静态链接），只叠加 [`patches/`](patches/) 中少量 Android 补丁。
 - 每天自动检查上游稳定版。有新版本且补丁能打上、测试通过时，自动构建并发布；失败时自动开 Issue。
-- 与 Android 的 VPN 互不占用：不使用 `VpnService`，可以和其他 VPN App 同时使用。
+- 与 Android 的 VPN 互不占用：不使用 `VpnService`，可以和其他 VPN App 同时使用（[原理](#原理)）。
 
 - 内核 TUN 模式（`tailscale0`）：App 可直接访问 tailnet 地址，支持 MagicDNS 和 exit node，并与 netd 的策略路由共存。所用补丁见 [docs/patches.md](docs/patches.md)。
 
 > **当前状态：M1 进行中。** Tailscale SSH 尚未支持。
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/images/webui-overview.webp" height="420" alt="WebUI 概览页"><br><sub>概览：连接开关、本机地址、健康检查</sub></td>
+    <td align="center"><img src="docs/images/webui-devices.webp" height="420" alt="WebUI 设备页"><br><sub>设备：本机置顶，标出出口节点</sub></td>
+    <td align="center"><img src="docs/images/webui-peer.webp" height="420" alt="WebUI 设备详情"><br><sub>设备详情：实时延迟、直连 / 中继</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/images/webui-settings.webp" height="420" alt="WebUI 设置页"><br><sub>设置：网络模式、端口、主题、账号</sub></td>
+    <td align="center"><img src="docs/images/webui-logs.webp" height="420" alt="WebUI 日志页"><br><sub>日志：tailscaled 与服务日志</sub></td>
+    <td align="center"><img src="docs/images/webui-login.webp" height="420" alt="WebUI 扫码登录"><br><sub>未登录：扫码或在浏览器中登录</sub></td>
+  </tr>
+</table>
+
+<sub>前五张为真机截图（OnePlus PLQ110，Android 16，KernelSU），隐私信息已打码；最后一张为浅色主题。</sub>
 
 ## 安装
 
@@ -84,6 +99,27 @@
 - 发往本机回环地址的查询（例如 AdGuard Home 等本地 DNS 模块）不会被重定向。
 - 同时开着其他 VPN App（例如 v2rayNG）时，进入它的 tun 的查询交给它自己解析，不会被重定向，因此走那个 VPN 的 App 无法解析 MagicDNS 名称（tailnet IP 不受影响）。需要的话，在那个 VPN 的 DNS 设置里把 `ts.net` 交给 `100.100.100.100`。
 
+## 原理
+
+本模块不使用 `VpnService`，而是创建内核 TUN 网卡 `tailscale0`，并在 netd 的策略路由中插入一条优先级为 10570 的规则：位于 netd 的 legacy_system（10000）之后、按应用划分的 VPN 和网络规则（11000+）之前。
+
+```mermaid
+flowchart TD
+    A["App 发出的数据包"] --> R1["规则 10570：查 table 52<br/>（tailnet 地址、子网路由、出口节点）"]
+    R1 -- 命中 --> TS["tailscale0（tailscaled）"]
+    R1 -- 未命中 --> R2["规则 11000+<br/>netd 按应用分流"]
+    TS --> W["加密后发出，带 bypass 和<br/>protectedFromVpn 标记"]
+    R2 -- 其他 App --> NET["默认网络<br/>（Wi-Fi / 移动数据）"]
+    R2 -- 走其他 VPN 的 App --> VPN["其他 VPN 的 tunN<br/>（v2rayNG 等）"]
+    W -- 不进其他 VPN --> NET
+```
+
+- 发往 tailnet 的流量（以及使用出口节点时的默认路由）优先进入 Tailscale，不受其他 VPN 影响。
+- 其余流量照常交给 netd，原本走其他 VPN 的 App 仍然走那个 VPN。
+- tailscaled 自己的连接带 bypass 和 protectedFromVpn 标记，既不会绕回 `tailscale0`，也不会被其他 VPN 截走。
+
+每个补丁的作用和真机验证记录见 [docs/patches.md](docs/patches.md)。
+
 ## 构建
 
 依赖 bash、git、zip、Node.js；Go 工具链由上游的 `./tool/go` 自动下载。
@@ -105,6 +141,19 @@ GO=go make      # 使用本机 go 而不是上游钉死的工具链
 ## 发布流程
 
 `.github/workflows/upstream.yml` 每天 03:23 UTC 运行：
+
+```mermaid
+flowchart TD
+    C["每天 03:23 UTC 或手动触发"] --> Q{"上游有新稳定版，<br/>或本仓库有改动？"}
+    Q -- 否 --> N["跳过"]
+    Q -- 是 --> build
+    subgraph build ["构建"]
+        direction LR
+        P["打补丁"] --> T["go vet / go test"] --> B["编译"] --> S["qemu 冒烟测试"] --> Z["打包"]
+    end
+    build -- 全部通过 --> R["打 tag，发布 Release<br/>（附 build provenance）"]
+    build -. 任一步失败 .-> I["不发布，开 Issue<br/>（注明打不上的补丁）"]
+```
 
 1. 上游有新的稳定版（minor 为偶数）→ 构建 `vX.Y.Z-r1`。
 2. 自上次发布以来 `module/`、`patches/`、`webui/` 或构建配置有改动 → 构建 `vX.Y.Z-rN+1`。
