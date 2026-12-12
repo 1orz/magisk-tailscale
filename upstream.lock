@@ -2,4 +2,4 @@
 # Rewritten by CI (tools/write-lock.sh); edit by hand only to pin a version.
 TS_VERSION=1.106.5
 TS_COMMIT=9427c4b5d01e9f0374794cfa58dd3afd987f617a
-MODULE_REV=1
+MODULE_REV=2
