@@ -44,20 +44,20 @@
   "overview": {
     "connect": "Connect to tailnet",
     "connectDesc": "While disconnected the service keeps running, so you can reconnect any time.",
+    "address": "Tailscale IP",
     "addresses": "This device",
     "ipv4": "IPv4",
     "ipv6": "IPv6",
     "magicDNS": "MagicDNS name",
     "exitNode": "Exit node",
     "exitNodeNone": "None",
-    "exitNodeChange": "Change",
     "health": "Health",
-    "version": "Version",
     "moduleVersion": "Module",
     "tailscaleVersion": "Tailscale",
     "mode": "Networking",
-    "modeTun": "Kernel TUN ({{dev}})",
-    "modeUserspace": "Userspace"
+    "onlineDevices": "Devices online",
+    "modeTunShort": "Kernel TUN",
+    "modeUserspaceShort": "Userspace"
   },
   "login": {
     "title": "Log in to Tailscale",

@@ -44,20 +44,20 @@
   "overview": {
     "connect": "tailnet に接続",
     "connectDesc": "切断してもサービスは動作し続けるため、いつでも再接続できます。",
+    "address": "Tailscale IP",
     "addresses": "このデバイス",
     "ipv4": "IPv4",
     "ipv6": "IPv6",
     "magicDNS": "MagicDNS 名",
     "exitNode": "出口ノード",
     "exitNodeNone": "使用しない",
-    "exitNodeChange": "変更",
     "health": "ヘルスチェック",
-    "version": "バージョン",
     "moduleVersion": "モジュール",
     "tailscaleVersion": "Tailscale",
     "mode": "ネットワーク方式",
-    "modeTun": "カーネル TUN（{{dev}}）",
-    "modeUserspace": "ユーザー空間"
+    "onlineDevices": "オンライン",
+    "modeTunShort": "カーネル TUN",
+    "modeUserspaceShort": "ユーザー空間"
   },
   "login": {
     "title": "Tailscale にログイン",

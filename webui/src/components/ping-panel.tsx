@@ -13,7 +13,7 @@ import type { PingResult } from "@/lib/types"
 const keep = 30
 
 const chartConfig = {
-  ms: { label: "ms", color: "var(--success)" },
+  ms: { label: "ms", color: "var(--primary)" },
 } satisfies ChartConfig
 
 // PingPanel pings ip once a second while running, charting the latency of

@@ -44,20 +44,20 @@
   "overview": {
     "connect": "连接到 tailnet",
     "connectDesc": "断开后服务仍在运行，可随时重新连接。",
+    "address": "Tailscale IP",
     "addresses": "本机地址",
     "ipv4": "IPv4",
     "ipv6": "IPv6",
     "magicDNS": "MagicDNS 名称",
     "exitNode": "出口节点",
     "exitNodeNone": "未使用",
-    "exitNodeChange": "更改",
     "health": "健康检查",
-    "version": "版本",
     "moduleVersion": "模块",
     "tailscaleVersion": "Tailscale",
     "mode": "网络模式",
-    "modeTun": "内核 TUN（{{dev}}）",
-    "modeUserspace": "用户态网络"
+    "onlineDevices": "在线设备",
+    "modeTunShort": "内核 TUN",
+    "modeUserspaceShort": "用户态"
   },
   "login": {
     "title": "登录 Tailscale",

@@ -2,9 +2,9 @@ import { SearchIcon, SearchXIcon, UsersIcon } from "lucide-react"
 import { useDeferredValue, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 
+import { PeerAvatar } from "@/components/peer-avatar"
 import { PeerDrawer } from "@/components/peer-drawer"
 import { RequireService } from "@/components/require-service"
-import { StatusDot } from "@/components/status-dot"
 import { Badge } from "@/components/ui/badge"
 import {
   Empty,
@@ -20,6 +20,7 @@ import {
   ItemContent,
   ItemDescription,
   ItemGroup,
+  ItemMedia,
   ItemTitle,
 } from "@/components/ui/item"
 import { formatRelative } from "@/lib/format"
@@ -120,10 +121,12 @@ function PeerItem({
 
   return (
     <Item variant="outline" asChild>
-      <button type="button" onClick={onSelect} className="text-left">
+      <button type="button" onClick={onSelect} className="bg-card text-left">
+        <ItemMedia>
+          <PeerAvatar peer={peer} />
+        </ItemMedia>
         <ItemContent className="min-w-0">
           <ItemTitle className="w-full">
-            <StatusDot online={peer.Online} />
             <span className="truncate">{shortName(peer)}</span>
           </ItemTitle>
           <ItemDescription className="truncate">

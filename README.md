@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/images/logo.svg" width="112" alt="Tailscale Next logo"></p>
+
 # Tailscale Next
 
 在已 root 的 Android（Magisk / KernelSU / APatch）上运行 root 级别的 [Tailscale](https://tailscale.com)。
@@ -47,8 +49,8 @@
 
 在 KernelSU 或 APatch 管理器中打开模块的 WebUI（Magisk 需借助 KsuWebUI、MMRL 等应用），支持中文、英文、日文：
 
-- **概览**：连接开关、本机地址（点击复制）、出口节点、健康检查、版本；未登录时显示登录链接和二维码。
-- **设备**：tailnet 中的设备，本机置顶；点开可查看地址和连接方式，实时 ping 延迟曲线，一键用作出口节点。
+- **概览**：连接开关、Tailscale IP 与 MagicDNS 名称（点击复制）、在线设备数、出口节点、网络模式、健康检查；未登录时显示登录链接和二维码。
+- **设备**：tailnet 中的设备（按系统显示图标），本机置顶；点开可查看地址和连接方式，实时 ping 延迟曲线，一键用作出口节点。
 - **设置**：出口节点、作为出口节点 / 子网路由、子网路由与 MagicDNS 开关、主机名、网络模式与端口、多账号（切换、添加、移除）、语言与主题。
 - **日志**：tailscaled 与服务日志，高亮显示，可切换是否换行。
 
