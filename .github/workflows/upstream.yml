@@ -22,6 +22,9 @@ concurrency:
 
 jobs:
   check:
+    # Only release from the main repository, not from mirrors of it (such
+    # as the Magisk Modules Alt-Repo's), which would publish their own.
+    if: github.repository == '1orz/tailmask'
     runs-on: ubuntu-latest
     outputs:
       release: ${{ steps.check.outputs.release }}
