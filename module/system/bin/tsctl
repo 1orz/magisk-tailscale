@@ -144,6 +144,13 @@ rotate_big() {
 
 cmd_supervise() {
 	ensure_dirs
+	# Move to the root cgroup. Started from an adb shell (or a root shell
+	# that stays in its app's cgroup), the supervisor and tailscaled would
+	# share adbd's or the app's cgroup, and Android kills that whole cgroup
+	# when the service restarts or the app dies.
+	if [ -w /sys/fs/cgroup/cgroup.procs ]; then
+		echo $$ >/sys/fs/cgroup/cgroup.procs 2>/dev/null || true
+	fi
 	echo $$ >"$SUPERVISOR_PID"
 	stopping=""
 	trap 'stopping=1' TERM INT
