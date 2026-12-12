@@ -83,7 +83,7 @@ jobs:
       - name: Install qemu
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q qemu-user-static
+          sudo apt-get install -y -q qemu-user
 
       - name: Smoke test
         run: tools/smoke.sh

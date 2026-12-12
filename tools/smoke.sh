@@ -3,7 +3,9 @@
 # that both the daemon and the CLI personality run, and that a userspace
 # daemon comes up and answers the CLI over its socket.
 #
-# On a non-arm64 Linux host this needs qemu-aarch64-static.
+# On a non-arm64 Linux host this needs qemu user-mode emulation:
+# qemu-aarch64-static (older distros' qemu-user-static) or qemu-aarch64
+# (qemu-user; static itself since Debian/Ubuntu dropped qemu-user-static).
 # shellcheck source=lib.sh
 . "$(dirname "$0")/lib.sh"
 
@@ -14,11 +16,17 @@ info="$(file "$BIN")"
 grep -q 'ARM aarch64' <<<"$info" || die "not an arm64 binary: $info"
 grep -q 'statically linked' <<<"$info" || die "not statically linked: $info"
 
+qemu=""
+if [ "$(uname -m)" != aarch64 ]; then
+	qemu="$(command -v qemu-aarch64-static || command -v qemu-aarch64)" ||
+		die "qemu-aarch64 not found; install qemu-user"
+fi
+
 run() {
-	if [ "$(uname -m)" = aarch64 ]; then
+	if [ -z "$qemu" ]; then
 		"$@"
 	else
-		qemu-aarch64-static "$@"
+		"$qemu" "$@"
 	fi
 }
 
