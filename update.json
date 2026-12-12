@@ -1,6 +1,6 @@
 {
-  "version": "v1.106.5-r2",
-  "versionCode": 11060502,
-  "zipUrl": "https://github.com/1orz/magisk-tailscale/releases/download/v1.106.5-r2/magisk-tailscale-next-v1.106.5-r2-arm64.zip",
-  "changelog": "https://raw.githubusercontent.com/1orz/magisk-tailscale/main/changelog.md"
+  "version": "v1.106.5-r3",
+  "versionCode": 11060503,
+  "zipUrl": "https://github.com/1orz/tailmask/releases/download/v1.106.5-r3/tailmask-v1.106.5-r3-arm64.zip",
+  "changelog": "https://raw.githubusercontent.com/1orz/tailmask/main/changelog.md"
 }

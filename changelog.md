@@ -1,12 +1,12 @@
-## v1.106.5-r2
+## v1.106.5-r3
 
 Module update on Tailscale v1.106.5.
 
 Upstream notes: https://tailscale.com/changelog#client
 
 ### Changes
-- Give the module a logo and refresh the WebUI (d1260d3)
-- Move the supervisor to the root cgroup when it starts (865f513)
+- Add the KernelSU Modules listing metadata (dbc2c4b)
+- Rename the project to Tailmask (e84c245)
 
 ### Patches on top of upstream
 - 0000-paths-android-module-socket.patch
