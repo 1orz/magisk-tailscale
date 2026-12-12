@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/KernelSU-Modules/tools/main/schemas/module.schema.json
+# Listing metadata for KernelSU Modules (modules.kernelsu.org). Display only:
+# the version and download come from the release ZIP's module.prop.
+schemaVersion: 1
+id: tailmask
+name: Tailmask
+summary: 在 root 的 Android 上以内核 TUN 运行官方 Tailscale，所有 App 直接访问 tailnet，可与 v2rayNG 等 VPN App 同时使用。
+description: .github/kernelsu/README.md
+license: BSD-3-Clause
+homepage: https://github.com/1orz/tailmask
+support: https://github.com/1orz/tailmask/issues
+icon: .github/kernelsu/icon.png
+tags: [network, vpn, tailscale, wireguard]
+authors:
+  - name: 1orz
+    url: https://github.com/1orz
+compatibility:
+  architectures: [arm64-v8a]
+release:
+  assetPattern: "tailmask-*-arm64.zip"
