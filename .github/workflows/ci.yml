@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths-ignore:
       - update.json
+      - module.json
       - changelog.md
       - "**/*.md"
       - docs/**

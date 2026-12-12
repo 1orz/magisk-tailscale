@@ -2,6 +2,7 @@
 # Usage: tools/release-meta.sh REASON
 # After upstream.lock has been updated for a release, writes:
 #   update.json       - the root managers' update descriptor
+#   module.json       - the APatch module repository's descriptor
 #   changelog.md      - shown by the managers for the update
 #   dist/notes.md     - GitHub release body
 # shellcheck source=lib.sh
@@ -23,6 +24,8 @@ cat >"$ROOT/update.json" <<EOF
 }
 EOF
 
+"$ROOT/tools/module-json.sh"
+
 case "$REASON" in
 upstream | unreleased) why="Built from Tailscale v$TS_VERSION." ;;
 module) why="Module update on Tailscale v$TS_VERSION." ;;
@@ -32,7 +35,7 @@ esac
 
 prev="$(git -C "$ROOT" describe --tags --abbrev=0 2>/dev/null || true)"
 if [ -n "$prev" ]; then
-	commits="$(git -C "$ROOT" log --no-merges --format='- %s (%h)' "$prev..HEAD" -- . ':!update.json' ':!changelog.md' ':!upstream.lock')"
+	commits="$(git -C "$ROOT" log --no-merges --format='- %s (%h)' "$prev..HEAD" -- . ':!update.json' ':!module.json' ':!changelog.md' ':!upstream.lock')"
 else
 	commits=""
 fi
