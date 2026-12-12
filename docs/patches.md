@@ -23,6 +23,7 @@
 | `0008-dns-android-vpn-passthrough` | 开着其他 VPN App 时，发往它的 tun 的 DNS 查询不再重定向：`ts-dns` 中加一条 `-o tun+ -j RETURN`（VpnService 创建的网卡总是叫 tunN）。否则查询会绕过那个 VPN，直接用本地网络的 DNS 解析，被墙的域名会拿到被污染的地址（真机实测：`www.google.com` 被解析成 69.171.235.22）。代价是走那个 VPN 的 App 无法解析 MagicDNS 名称，tailnet IP 不受影响；可在那个 VPN 的 DNS 设置里把 `ts.net` 交给 `100.100.100.100`，查询会经 table 52 回到 tailscaled。不走那个 VPN 的 App（例如分应用代理中被排除的）照常使用 MagicDNS |
 | `0009-netmon-fib-rule-events` | 上游用路由消息的解析器解析 `RTM_DELRULE`，但规则消息的属性是 `FRA_*`：netd 删除带 uid 范围的规则时，8 字节的 `FRA_UID_RANGE`（20 号）被当成 1 字节的 `RTA_PREF`，报 `attribute 20 is not a uint8`；Android 按网络划分的表号也超出了消息头里一字节的表字段。上游也没有订阅 IPv6 规则事件，IPv6 的 10570 规则被删后不会恢复。改为按 `fib_rule_hdr` 只解析优先级和表号，表号改为 `uint32`，并订阅 IPv6 规则组。参考了 [KyuubiRan/tailscale-android-cli](https://github.com/KyuubiRan/tailscale-android-cli) 的同类修复 |
 | `0010-hostinfo-android` | Android 的内核主机名是 `localhost`，每台手机加入 tailnet 时都会叫 `localhost`、`localhost-0`……在 Android 上，主机名为 localhost 时改用 `ro.product.manufacturer` 和 `ro.product.model` 组成的名字（例如 `OnePlus PLQ110`，MagicDNS 名称为 `oneplus-plq110`），并用它填充 DeviceModel。用户用 `tailscale set --hostname` 设置的名字优先 |
+| `0011-router-android-vpn-ingress` | 其他 VPN App（例如 v2rayNG）接管默认路由、且不可绕过时，ConnectivityService 会把它覆盖的每个 app UID 写进 netd 的 eBPF `uid_owner_map`（`IIF_MATCH`，用于防御 CVE-2019-14899）：这些 UID 只能从那个 VPN 的 tunN 或 `lo` 收包。app 发往 tailnet 的包经 table 52 正常从 `tailscale0` 发出，回包却从 `tailscale0` 进来，在送达 socket 前就被丢掉，表现为连接超时；root、shell 等 uid < 10000 的进程不受这项过滤，所以用 root 测试时一切正常（真机实测：v2rayNG 开着时，Chrome、Termux 访问 tailnet 超时，root 正常）。在 Android 上，给 `tailscale0` 挂 ingress qdisc，对目的地址是本机 tailnet 地址（IPv4 `/32`、IPv6 `/128`）的包用 `u32` + `mirred ingress redirect` 转交给 `lo`，eBPF 对 `lo` 不做接口检查。只匹配本机地址，所以作为 exit node / 子网路由器时转发的流量不受影响，其他接口上的防注入保护也照常生效。转到 `lo` 的包源地址在 CGNAT 段内，会被上游 `ts-input` 的防伪造规则（`! -i tailscale0 -s 100.64.0.0/10 -j DROP`）丢掉，因此在它之前加一条 `-i lo -s 100.64.0.0/10 -j ACCEPT`（nftables 同理）：`lo` 上的包只可能由本机发出，伪造源地址需要 root。地址变化时重建过滤器；`tailscale0` 删除时 qdisc 随之消失。需要内核开启 `NET_SCH_INGRESS`、`NET_CLS_U32`、`NET_ACT_MIRRED`（GKI 默认开启）；不支持时只记一条日志，其余功能不受影响 |
 
 ### 验证记录
 
@@ -41,9 +42,15 @@
 在真机上（OnePlus PLQ110，Android 16，KernelSU），v1.104.4 + 0000–0010，TUN 模式：
 
 - 开机自启，旧模块的登录状态迁移后 IP 不变；`tsctl stop` 后规则、iptables 链和 `tailscale0` 全部清理干净，重新启动约 1 秒。
-- 与 v2rayNG 同时开启：百度、Google 均可访问；tailnet IP 可直连；tailscaled 的 UDP socket 都带 `0x10020000` 标记，DERP 连接不进入 v2ray 的 tun。
+- 与 v2rayNG 同时开启：百度、Google 均可访问；tailnet IP 可直连；tailscaled 的 UDP socket 都带 `0x10020000` 标记，DERP 连接不进入 v2ray 的 tun。（当时是以 root 身份测试的；普通 App 访问 tailnet 的问题见下方 `0011` 的记录。）
 - 设备名自动恢复为 `oneplus-plq110`。
 - 手动增删带 uid 范围的规则不再报解析错误；手动删除 IPv6 的 10570 规则后会自动恢复。
+
+v1.104.4 + 0000–0011，同一台真机，v2rayNG 2.3.15 开着 VPN 模式（路由 `0.0.0.0/0 → tun0`，IPv6 为 unreachable，不可绕过）：
+
+- 打补丁前：`dumpsys connectivity trafficcontroller` 中被 VPN 覆盖的 app UID 都是 `IIF_MATCH 33`（33 为 `tun0`，`tailscale0` 为 32）。以 Termux、Chrome 的 UID 访问 tailnet 上的 HTTP 服务均超时，以 root 访问正常；`ip route get` 显示两者都经 table 52 走 `tailscale0`。
+- 打补丁后：tailscaled 日志 `redirecting traffic for [100.x fd7a:…] from tailscale0 to lo`；`tc` 过滤器与 `ts-input` 规则如预期。以 Termux 的 UID 访问 tailnet：IPv4 HTTP 200、ping 正常；IPv6 ping 正常，访问对端 peerapi（IPv6）200。Chrome 在前台打开 tailnet 上的页面正常加载（约 1.6 MB 经重定向送达）。同一 UID 经 v2ray 访问外网不受影响。
+- 测试时注意：`su <uid>` 启动的进程不带 `inet` 组，无法连接 netd 的 dnsproxyd，域名解析会失败，需要直接用 IP；Android 15+ 的后台联网限制（`BACKGROUND_MATCH`）也会让不在前台的 App 断网，与本问题无关。
 
 ## 计划中（M1：内核 TUN）
 

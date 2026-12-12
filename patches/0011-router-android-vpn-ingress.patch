@@ -1,0 +1,456 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: 1orz <noreply@github.com>
+Subject: [PATCH] wgengine/router/osrouter: receive tailnet traffic on lo on
+ Android, past other VPNs' per-app interface filter
+
+---
+ util/linuxfw/iptables_runner.go               |  10 +-
+ util/linuxfw/iptables_runner_test.go          |  28 +++++
+ util/linuxfw/linuxfw.go                       |  11 ++
+ util/linuxfw/nftables_runner.go               |  58 ++++++++++
+ util/linuxfw/nftables_runner_test.go          |  36 +++++++
+ .../osrouter/router_androidroot_linux.go      | 102 ++++++++++++++++++
+ .../osrouter/router_androidroot_linux_test.go |  34 ++++++
+ wgengine/router/osrouter/router_linux.go      |   8 ++
+ 8 files changed, 285 insertions(+), 2 deletions(-)
+
+diff --git a/util/linuxfw/iptables_runner.go b/util/linuxfw/iptables_runner.go
+index 5eeff57..55bacc9 100644
+--- a/util/linuxfw/iptables_runner.go
++++ b/util/linuxfw/iptables_runner.go
+@@ -703,10 +703,16 @@ func buildExternalCGNATRules(mode CGNATMode, tunname string) ([][]string, error)
+ 		// Only allow CGNAT range traffic to come from the Tailscale interface.
+ 		// There is an exception carved out for ranges used by ChromeOS, for
+ 		// which we fall out of the Tailscale chain.
+-		return [][]string{
++		rules := [][]string{
+ 			{"!", "-i", tunname, "-s", tsaddr.ChromeOSVMRange().String(), "-j", "RETURN"},
+ 			{"!", "-i", tunname, "-s", tsaddr.CGNATRange().String(), "-j", "DROP"},
+-		}, nil
++		}
++		if acceptCGNATFromLoopback {
++			rules = append([][]string{
++				{"-i", "lo", "-s", tsaddr.CGNATRange().String(), "-j", "ACCEPT"},
++			}, rules...)
++		}
++		return rules, nil
+ 	case CGNATModeReturn:
+ 		// Fall out of the Tailscale chain for CGNAT traffic that doesn't
+ 		// originate from the Tailscale interface.
+diff --git a/util/linuxfw/iptables_runner_test.go b/util/linuxfw/iptables_runner_test.go
+index f310800..56bf402 100644
+--- a/util/linuxfw/iptables_runner_test.go
++++ b/util/linuxfw/iptables_runner_test.go
+@@ -7,6 +7,7 @@
+ 
+ import (
+ 	"net/netip"
++	"slices"
+ 	"strings"
+ 	"testing"
+ 
+@@ -558,6 +559,33 @@ func TestAddAndDelCGNATRules(t *testing.T) {
+ 	}
+ }
+ 
++func TestCGNATRulesAcceptLoopback(t *testing.T) {
++	defer func(v bool) { acceptCGNATFromLoopback = v }(acceptCGNATFromLoopback)
++	acceptCGNATFromLoopback = true
++
++	iptr := newFakeIPTablesRunner()
++	if err := iptr.AddChains(); err != nil {
++		t.Fatal(err)
++	}
++	accept := []string{"-i", "lo", "-s", tsaddr.CGNATRange().String(), "-j", "ACCEPT"}
++	drop := []string{"!", "-i", "tun0", "-s", tsaddr.CGNATRange().String(), "-j", "DROP"}
++	if err := iptr.AddExternalCGNATRules(CGNATModeDrop, "tun0"); err != nil {
++		t.Fatal(err)
++	}
++	// The accept rule must come before the drop rule.
++	rules := iptr.ipt4.(*fakeIPTables).n["filter/ts-input"]
++	ai, di := slices.Index(rules, strings.Join(accept, " ")), slices.Index(rules, strings.Join(drop, " "))
++	if ai < 0 || di < 0 || ai > di {
++		t.Fatalf("ts-input = %q, want %q before %q", rules, accept, drop)
++	}
++	if err := iptr.DelExternalCGNATRules(CGNATModeDrop, "tun0"); err != nil {
++		t.Fatal(err)
++	}
++	if exists, _ := iptr.ipt4.Exists("filter", "ts-input", accept...); exists {
++		t.Errorf("rule %q not deleted", accept)
++	}
++}
++
+ // TestDelLoopbackRuleMissing verifies DelLoopbackRule is a no-op (not an error)
+ // when the rule is absent, so removing an address whose loopback rule was never
+ // added in this instance -- e.g. one left on the interface by a previous
+diff --git a/util/linuxfw/linuxfw.go b/util/linuxfw/linuxfw.go
+index 5466a09..3b756a7 100644
+--- a/util/linuxfw/linuxfw.go
++++ b/util/linuxfw/linuxfw.go
+@@ -18,6 +18,7 @@
+ 	"tailscale.com/feature"
+ 	"tailscale.com/tsconst"
+ 	"tailscale.com/types/logger"
++	"tailscale.com/version/distro"
+ )
+ 
+ // MatchDecision is the decision made by the firewall for a packet matched by a rule.
+@@ -61,6 +62,16 @@ func (e FWModeNotSupportedError) Unwrap() error {
+ 	CGNATModeReturn CGNATMode = "RETURN"
+ )
+ 
++// acceptCGNATFromLoopback is whether the CGNAT drop rules accept CGNAT
++// traffic arriving on lo.
++//
++// magisk-tailscale-next: on Android, the router hands packets addressed to
++// this node from the tun to lo (see router_androidroot_linux.go), so CGNAT
++// traffic on lo is tailnet traffic. It can't be spoofed from outside the
++// device: lo only carries packets sent by the device itself, and sending one
++// with another host's source address takes root.
++var acceptCGNATFromLoopback = distro.Get() == distro.Android
++
+ // The following bits are added to packet marks for Tailscale use.
+ //
+ // We tried to pick bits sufficiently out of the way that it's
+diff --git a/util/linuxfw/nftables_runner.go b/util/linuxfw/nftables_runner.go
+index bf6097d..bcc9841 100644
+--- a/util/linuxfw/nftables_runner.go
++++ b/util/linuxfw/nftables_runner.go
+@@ -1239,6 +1239,54 @@ func createRangeRule(
+ 
+ }
+ 
++// createAcceptLoopbackCGNATRangeRule creates a rule that accepts packets
++// arriving on lo with a source IP in the CGNAT range. See
++// acceptCGNATFromLoopback.
++func createAcceptLoopbackCGNATRangeRule(table *nftables.Table, chain *nftables.Chain) (*nftables.Rule, error) {
++	rule, err := createRangeRule(table, chain, "lo", tsaddr.CGNATRange(), expr.VerdictAccept)
++	if err != nil {
++		return nil, err
++	}
++	// createRangeRule matches iifname != "lo"; flip it to ==.
++	rule.Exprs[1].(*expr.Cmp).Op = expr.CmpOpEq
++	return rule, nil
++}
++
++// addAcceptLoopbackCGNATRangeRule adds the rule created by
++// createAcceptLoopbackCGNATRangeRule.
++func addAcceptLoopbackCGNATRangeRule(c *nftables.Conn, table *nftables.Table, chain *nftables.Chain) error {
++	rule, err := createAcceptLoopbackCGNATRangeRule(table, chain)
++	if err != nil {
++		return fmt.Errorf("create rule: %w", err)
++	}
++	_ = c.AddRule(rule)
++	if err = c.Flush(); err != nil {
++		return fmt.Errorf("add rule: %w", err)
++	}
++	return nil
++}
++
++// delAcceptLoopbackCGNATRangeRule deletes the rule created by
++// addAcceptLoopbackCGNATRangeRule, if it exists.
++func delAcceptLoopbackCGNATRangeRule(c *nftables.Conn, table *nftables.Table, chain *nftables.Chain) error {
++	rule, err := createAcceptLoopbackCGNATRangeRule(table, chain)
++	if err != nil {
++		return fmt.Errorf("create rule: %w", err)
++	}
++	rule, err = findRule(c, rule)
++	if err != nil {
++		return fmt.Errorf("find rule: %v", err)
++	}
++	if rule == nil {
++		return nil
++	}
++	_ = c.DelRule(rule)
++	if err := c.Flush(); err != nil {
++		return fmt.Errorf("flush del rule: %w", err)
++	}
++	return nil
++}
++
+ // addReturnChromeOSVMRangeRule adds a rule to return if the source IP
+ // is in the ChromeOS VM range.
+ func addReturnChromeOSVMRangeRule(c *nftables.Conn, table *nftables.Table, chain *nftables.Chain, tunname string) error {
+@@ -1623,6 +1671,11 @@ func (n *nftablesRunner) AddExternalCGNATRules(mode CGNATMode, tunname string) e
+ 	}
+ 	switch mode {
+ 	case CGNATModeDrop:
++		if acceptCGNATFromLoopback {
++			if err = addAcceptLoopbackCGNATRangeRule(conn, n.nft4.Filter, inputChain); err != nil {
++				return fmt.Errorf("add accept loopback cgnat range rule v4: %w", err)
++			}
++		}
+ 		if err = addReturnChromeOSVMRangeRule(conn, n.nft4.Filter, inputChain, tunname); err != nil {
+ 			return fmt.Errorf("add return chromeos vm range rule v4: %w", err)
+ 		}
+@@ -1653,6 +1706,11 @@ func (n *nftablesRunner) DelExternalCGNATRules(mode CGNATMode, tunname string) e
+ 	}
+ 	switch mode {
+ 	case CGNATModeDrop:
++		if acceptCGNATFromLoopback {
++			if err = delAcceptLoopbackCGNATRangeRule(conn, n.nft4.Filter, inputChain); err != nil {
++				return fmt.Errorf("del accept loopback cgnat range rule v4: %w", err)
++			}
++		}
+ 		if err = delReturnChromeOSVMRangeRule(conn, n.nft4.Filter, inputChain, tunname); err != nil {
+ 			return fmt.Errorf("del return chromeos vm range rule v4: %w", err)
+ 		}
+diff --git a/util/linuxfw/nftables_runner_test.go b/util/linuxfw/nftables_runner_test.go
+index 3e7bca8..7664601 100644
+--- a/util/linuxfw/nftables_runner_test.go
++++ b/util/linuxfw/nftables_runner_test.go
+@@ -860,6 +860,42 @@ func TestNFTAddAndDelCGNATRules(t *testing.T) {
+ 	}
+ }
+ 
++func TestNFTCGNATRulesAcceptLoopback(t *testing.T) {
++	tstest.Replace(t, &acceptCGNATFromLoopback, true)
++	conn := newSysConn(t)
++	runner := newFakeNftablesRunnerWithConn(t, conn, false)
++	if err := runner.AddChains(); err != nil {
++		t.Fatalf("AddChains() failed: %v", err)
++	}
++	defer runner.DelChains()
++	inputV4, _, _, err := getTsChains(conn, nftables.TableFamilyIPv4)
++	if err != nil {
++		t.Fatalf("getTsChains() failed: %v", err)
++	}
++
++	if err := runner.AddExternalCGNATRules(CGNATModeDrop, "tun0"); err != nil {
++		t.Fatalf("add rules: %v", err)
++	}
++	checkChainRules(t, conn, inputV4, 3)
++	want, err := createAcceptLoopbackCGNATRangeRule(inputV4.Table, inputV4)
++	if err != nil {
++		t.Fatal(err)
++	}
++	// The accept rule must come before the drop rule.
++	rules, err := conn.GetRules(inputV4.Table, inputV4)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if got, err := findRule(conn, want); err != nil || got == nil || got.Handle != rules[0].Handle {
++		t.Fatalf("accept loopback rule not first: %v, %v", got, err)
++	}
++
++	if err := runner.DelExternalCGNATRules(CGNATModeDrop, "tun0"); err != nil {
++		t.Fatalf("delete rules: %v", err)
++	}
++	checkChainRules(t, conn, inputV4, 0)
++}
++
+ func findLoopBackRule(conn *nftables.Conn, proto nftables.TableFamily, table *nftables.Table, chain *nftables.Chain, addr netip.Addr) (*nftables.Rule, error) {
+ 	matchingAddr := addr.AsSlice()
+ 	saddrExpr, err := newLoadSaddrExpr(proto, 1)
+diff --git a/wgengine/router/osrouter/router_androidroot_linux.go b/wgengine/router/osrouter/router_androidroot_linux.go
+index 0cd8b82..74ade25 100644
+--- a/wgengine/router/osrouter/router_androidroot_linux.go
++++ b/wgengine/router/osrouter/router_androidroot_linux.go
+@@ -7,13 +7,17 @@
+ 
+ import (
+ 	"context"
++	"encoding/binary"
+ 	"errors"
++	"net"
+ 	"net/netip"
+ 	"os/exec"
++	"slices"
+ 	"strings"
+ 	"time"
+ 
+ 	"github.com/vishvananda/netlink"
++	"golang.org/x/sys/unix"
+ 	"tailscale.com/tsconst"
+ 	"tailscale.com/types/logger"
+ )
+@@ -146,6 +150,104 @@ func androidDefaultTable(dst netip.Addr) int {
+ 	return routes[0].Table
+ }
+ 
++// setAndroidIngressLocked redirects packets addressed to addrs, arriving on
++// the tun, to lo, replacing any earlier redirect. r.mu must be held.
++//
++// While another app's VPN takes the default route (v2rayNG and the like),
++// ConnectivityService restricts each app UID it covers to receiving on that
++// VPN's interface, against CVE-2019-14899: it sets IIF_MATCH in netd's eBPF
++// uid_owner_map. Tailnet replies arriving on the tun are then dropped before
++// they reach the app's socket, although the app's packets were routed out
++// through the tun just fine; only UIDs below 10000 (root, shell), which the
++// filter skips, can reach the tailnet. The filter also skips lo, so
++// receiving there gets the replies through. Matching on the destination
++// leaves forwarded traffic (subnet router, exit node) alone, and every
++// other interface keeps the protection.
++//
++// The redirected packets have tailnet source addresses, which the CGNAT
++// rules accept on lo (see linuxfw.acceptCGNATFromLoopback).
++func (r *linuxRouter) setAndroidIngressLocked(addrs map[netip.Prefix]bool) {
++	var want []netip.Addr
++	for p := range addrs {
++		if p.Addr().Is4() || r.getV6Available() {
++			want = append(want, p.Addr())
++		}
++	}
++	slices.SortFunc(want, netip.Addr.Compare)
++	if slices.Equal(want, r.androidIngress) {
++		return
++	}
++	r.androidIngress = nil
++
++	tun, err := net.InterfaceByName(r.tunname)
++	if err != nil {
++		if len(want) > 0 {
++			r.logf("redirecting tailnet traffic to lo: %v", err)
++		}
++		return
++	}
++	qdisc := &netlink.Ingress{QdiscAttrs: netlink.QdiscAttrs{
++		LinkIndex: tun.Index,
++		Handle:    netlink.MakeHandle(0xffff, 0),
++		Parent:    netlink.HANDLE_INGRESS,
++	}}
++	// Deleting the qdisc deletes its filters. It may not exist.
++	netlink.QdiscDel(qdisc)
++	if len(want) == 0 {
++		return
++	}
++	lo, err := net.InterfaceByName("lo")
++	if err == nil {
++		err = netlink.QdiscAdd(qdisc)
++	}
++	for i, addr := range want {
++		if err != nil {
++			break
++		}
++		err = netlink.FilterAdd(androidIngressFilter(tun.Index, lo.Index, addr, uint16(i+1)))
++	}
++	if err != nil {
++		netlink.QdiscDel(qdisc)
++		r.logf("redirecting tailnet traffic to lo: %v; apps routed through another VPN can't reach the tailnet", err)
++		return
++	}
++	r.androidIngress = want
++	r.logf("redirecting traffic for %v from %s to lo", want, r.tunname)
++}
++
++// androidIngressFilter returns a tc filter, for the ingress qdisc of the
++// interface with index tunIndex, that redirects packets addressed to addr to
++// the interface with index loIndex.
++func androidIngressFilter(tunIndex, loIndex int, addr netip.Addr, prio uint16) *netlink.U32 {
++	proto, off := uint16(unix.ETH_P_IP), int32(16) // IPv4 destination address
++	if addr.Is6() {
++		proto, off = unix.ETH_P_IPV6, 24
++	}
++	sel := &netlink.TcU32Sel{Flags: netlink.TC_U32_TERMINAL}
++	b := addr.AsSlice()
++	for i := 0; i < len(b); i += 4 {
++		sel.Keys = append(sel.Keys, netlink.TcU32Key{
++			Mask: 0xffffffff,
++			Val:  binary.BigEndian.Uint32(b[i:]),
++			Off:  off + int32(i),
++		})
++	}
++	return &netlink.U32{
++		FilterAttrs: netlink.FilterAttrs{
++			LinkIndex: tunIndex,
++			Parent:    netlink.MakeHandle(0xffff, 0),
++			Priority:  prio,
++			Protocol:  proto,
++		},
++		Sel: sel,
++		Actions: []netlink.Action{&netlink.MirredAction{
++			ActionAttrs:  netlink.ActionAttrs{Action: netlink.TC_ACT_STOLEN},
++			MirredAction: netlink.TCA_INGRESS_REDIR,
++			Ifindex:      loIndex,
++		}},
++	}
++}
++
+ // cleanUpAndroidForwarding removes forwarding state a previous tailscaled
+ // may have left behind. Rules referring to a deleted tun stay in the kernel
+ // (as "[detached]"), so they are removed by priority.
+diff --git a/wgengine/router/osrouter/router_androidroot_linux_test.go b/wgengine/router/osrouter/router_androidroot_linux_test.go
+index a4ebf34..6e0be3b 100644
+--- a/wgengine/router/osrouter/router_androidroot_linux_test.go
++++ b/wgengine/router/osrouter/router_androidroot_linux_test.go
+@@ -6,9 +6,12 @@
+ package osrouter
+ 
+ import (
++	"net/netip"
++	"slices"
+ 	"testing"
+ 
+ 	"github.com/vishvananda/netlink"
++	"golang.org/x/sys/unix"
+ )
+ 
+ func TestAndroidForwardRule(t *testing.T) {
+@@ -25,3 +28,34 @@ func TestAndroidForwardRule(t *testing.T) {
+ 		t.Errorf("forwarding rule priority %d not in (%d, 11000)", ru.Priority, main)
+ 	}
+ }
++
++func TestAndroidIngressFilter(t *testing.T) {
++	tests := []struct {
++		addr      string
++		wantProto uint16
++		wantKeys  []netlink.TcU32Key
++	}{
++		{"100.78.120.118", unix.ETH_P_IP, []netlink.TcU32Key{
++			{Mask: 0xffffffff, Val: 0x644e7876, Off: 16},
++		}},
++		{"fd7a:115c:a1e0::8e38:7877", unix.ETH_P_IPV6, []netlink.TcU32Key{
++			{Mask: 0xffffffff, Val: 0xfd7a115c, Off: 24},
++			{Mask: 0xffffffff, Val: 0xa1e00000, Off: 28},
++			{Mask: 0xffffffff, Val: 0x00000000, Off: 32},
++			{Mask: 0xffffffff, Val: 0x8e387877, Off: 36},
++		}},
++	}
++	for _, tt := range tests {
++		f := androidIngressFilter(32, 1, netip.MustParseAddr(tt.addr), 2)
++		if f.LinkIndex != 32 || f.Priority != 2 || f.Protocol != tt.wantProto || f.Parent != netlink.MakeHandle(0xffff, 0) {
++			t.Errorf("%s: filter attrs = %+v", tt.addr, f.FilterAttrs)
++		}
++		if f.Sel.Flags&netlink.TC_U32_TERMINAL == 0 || !slices.Equal(f.Sel.Keys, tt.wantKeys) {
++			t.Errorf("%s: selector = %+v, want terminal with keys %+v", tt.addr, f.Sel, tt.wantKeys)
++		}
++		m, ok := f.Actions[0].(*netlink.MirredAction)
++		if len(f.Actions) != 1 || !ok || m.MirredAction != netlink.TCA_INGRESS_REDIR || m.Ifindex != 1 || m.Action != netlink.TC_ACT_STOLEN {
++			t.Errorf("%s: actions = %+v, want a redirect to ingress of ifindex 1", tt.addr, f.Actions)
++		}
++	}
++}
+diff --git a/wgengine/router/osrouter/router_linux.go b/wgengine/router/osrouter/router_linux.go
+index 1273391..3b97e29 100644
+--- a/wgengine/router/osrouter/router_linux.go
++++ b/wgengine/router/osrouter/router_linux.go
+@@ -119,6 +119,7 @@ type linuxRouter struct {
+ 	androidFwdTable6   int  // table of the installed IPv6 forwarding rule, or 0
+ 	androidIPFwd       bool // whether IP forwarding was requested from netd
+ 	androidFwdTimer    *time.Timer
++	androidIngress     []netip.Addr // addresses whose packets are redirected to lo
+ }
+ 
+ func newUserspaceRouter(logf logger.Logf, tunDev tun.Device, netMon *netmon.Monitor, health *health.Tracker, bus *eventbus.Bus) (router.Router, error) {
+@@ -424,6 +425,7 @@ func (r *linuxRouter) Close() error {
+ 		}
+ 		r.androidAdvertising = false
+ 		r.updateAndroidForwardingLocked()
++		r.setAndroidIngressLocked(nil)
+ 	}
+ 
+ 	// Clean up connmark rules
+@@ -644,6 +646,12 @@ func (r *linuxRouter) Set(cfg *router.Config) error {
+ 		}
+ 	}
+ 
++	// Last, so that the CGNAT rules accepting the redirected traffic on lo
++	// are in place first.
++	if getDistroFunc() == distro.Android {
++		r.setAndroidIngressLocked(r.addrs)
++	}
++
+ 	return errors.Join(errs...)
+ }
+ 

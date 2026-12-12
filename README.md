@@ -117,6 +117,7 @@ flowchart TD
 - 发往 tailnet 的流量（以及使用出口节点时的默认路由）优先进入 Tailscale，不受其他 VPN 影响。
 - 其余流量照常交给 netd，原本走其他 VPN 的 App 仍然走那个 VPN。
 - tailscaled 自己的连接带 bypass 和 protectedFromVpn 标记，既不会绕回 `tailscale0`，也不会被其他 VPN 截走。
+- 回程方向：其他 VPN 接管默认路由时，Android 只允许它覆盖的 App 从那个 VPN 的网卡（以及 `lo`）收包，从 `tailscale0` 进来的回包会被丢掉。因此发往本机 tailnet 地址的包会从 `tailscale0` 转交给 `lo` 再送达 App；转发流量不受影响，其他网卡上的这项保护照常生效。
 
 每个补丁的作用和真机验证记录见 [docs/patches.md](docs/patches.md)。
 
