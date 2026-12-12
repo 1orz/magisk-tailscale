@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# tsctl - manage the Tailscale Next daemon.
+# tsctl - manage the Tailmask daemon.
 #
 # Usage: tsctl <command>
 #   start              start tailscaled under the supervisor
@@ -22,7 +22,7 @@
 #   supervise          run tailscaled in the foreground, restarting it
 #   module-event E F   react to the manager toggling the module
 
-MODULE_ID=magisk-tailscale-next
+MODULE_ID=tailmask
 MODDIR=/data/adb/modules/$MODULE_ID
 # Run from inside a module directory (e.g. modules_update before the first
 # reboot), use that one. Via the mounted /system/bin/tsctl the module's
@@ -34,7 +34,7 @@ case "$0" in
 	;;
 esac
 
-DATA_DIR=/data/adb/tailscale-next
+DATA_DIR=/data/adb/tailmask
 RUN_DIR=$DATA_DIR/run
 LOG_DIR=$DATA_DIR/logs
 STATE_DIR=$DATA_DIR/state

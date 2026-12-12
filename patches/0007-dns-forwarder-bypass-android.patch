@@ -30,7 +30,7 @@ index c931ccb..4190329 100644
  var stdNetPacketListener nettype.PacketListenerWithNetIP = nettype.MakePacketListenerWithNetIP(new(net.ListenConfig))
  
  func (f *forwarder) packetListener(ip netip.Addr) (nettype.PacketListenerWithNetIP, error) {
-+	// magisk-tailscale-next: on Android the DNS manager DNATs every port 53
++	// tailmask: on Android the DNS manager DNATs every port 53
 +	// packet without the bypass mark to quad-100, so unmarked upstream queries
 +	// would loop back into this forwarder. The mark also keeps them out of
 +	// another VPN app's tunnel. sendTCP already marks via SystemDial.

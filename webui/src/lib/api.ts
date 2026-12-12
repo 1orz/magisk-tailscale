@@ -10,11 +10,11 @@ import type {
   TunMode,
 } from "@/lib/types"
 
-const MODULE_DIR = "/data/adb/modules/magisk-tailscale-next"
+const MODULE_DIR = "/data/adb/modules/tailmask"
 const TSCTL = `${MODULE_DIR}/system/bin/tsctl`
 
 export const ADMIN_URL = "https://login.tailscale.com/admin/machines"
-export const PROJECT_URL = "https://github.com/1orz/magisk-tailscale"
+export const PROJECT_URL = "https://github.com/1orz/tailmask"
 
 export const EXIT_ROUTES = ["0.0.0.0/0", "::/0"]
 

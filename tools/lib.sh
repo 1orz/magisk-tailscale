@@ -9,8 +9,8 @@ OUT_DIR="$BUILD_DIR/out"
 DIST_DIR="${DIST_DIR:-$ROOT/dist}"
 
 UPSTREAM_REPO="https://github.com/tailscale/tailscale.git"
-MODULE_ID="magisk-tailscale-next"
-GH_REPO="${GH_REPO:-1orz/magisk-tailscale}"
+MODULE_ID="tailmask"
+GH_REPO="${GH_REPO:-1orz/tailmask}"
 
 die() {
 	echo "error: $*" >&2

@@ -1,6 +1,6 @@
-<p align="center"><img src="docs/images/logo.svg" width="112" alt="Tailscale Next logo"></p>
+<p align="center"><img src="docs/images/logo.svg" width="112" alt="Tailmask logo"></p>
 
-# Tailscale Next
+# Tailmask
 
 在已 root 的 Android（Magisk / KernelSU / APatch）上运行 root 级别的 [Tailscale](https://tailscale.com)。
 
@@ -29,7 +29,7 @@
 
 ## 安装
 
-1. 从 [Releases](https://github.com/1orz/magisk-tailscale/releases/latest) 下载 `magisk-tailscale-next-*-arm64.zip`。
+1. 从 [Releases](https://github.com/1orz/tailmask/releases/latest) 下载 `tailmask-*-arm64.zip`。
 2. 在 Magisk / KernelSU / APatch 管理器中安装，然后重启。
 3. 在 root shell 中登录：
 
@@ -39,7 +39,9 @@
 
 之后通过管理器检查更新即可，模块会读取 `update.json` 自动更新。
 
-> **KernelSU 用户注意：** 新版 KernelSU 不再自带模块挂载，需要安装一个 metamodule（例如 meta-overlayfs），模块的 `system/bin` 才会出现在 PATH 中。没有 metamodule 时，模块照常开机运行，但需要用完整路径调用命令：`/data/adb/modules/magisk-tailscale-next/system/bin/tailscale`（`tsctl` 同理）。
+> **KernelSU 用户注意：** 新版 KernelSU 不再自带模块挂载，需要安装一个 metamodule（例如 meta-overlayfs），模块的 `system/bin` 才会出现在 PATH 中。没有 metamodule 时，模块照常开机运行，但需要用完整路径调用命令：`/data/adb/modules/tailmask/system/bin/tailscale`（`tsctl` 同理）。
+
+本项目原名 Tailscale Next（模块 ID `magisk-tailscale-next`）。装过旧名字的模块时，安装 Tailmask 会迁移它的登录状态和配置（不需要重新登录），旧模块在下次重启时自动移除；旧的数据目录 `/data/adb/tailscale-next` 不再使用，可以手动删除。
 
 如果装过旧的 `magisk-tailscaled` 模块，安装时会迁移它的登录状态（不需要重新登录），并禁用旧模块。
 
@@ -72,7 +74,7 @@
 
 ### 配置
 
-配置文件为 `/data/adb/tailscale-next/config/settings.conf`，修改后执行 `tsctl restart` 生效：
+配置文件为 `/data/adb/tailmask/config/settings.conf`，修改后执行 `tsctl restart` 生效：
 
 | 键 | 默认值 | 说明 |
 |---|---|---|
@@ -86,12 +88,12 @@
 
 | 路径 | 内容 | 卸载时 |
 |---|---|---|
-| `/data/adb/modules/magisk-tailscale-next/` | 二进制与脚本 | 删除 |
-| `/data/adb/tailscale-next/state/` | 节点身份（`tailscaled.state`） | **保留** |
-| `/data/adb/tailscale-next/config/` | 配置 | **保留** |
-| `/data/adb/tailscale-next/{run,logs}/` | socket、pid、日志 | 删除 |
+| `/data/adb/modules/tailmask/` | 二进制与脚本 | 删除 |
+| `/data/adb/tailmask/state/` | 节点身份（`tailscaled.state`） | **保留** |
+| `/data/adb/tailmask/config/` | 配置 | **保留** |
+| `/data/adb/tailmask/{run,logs}/` | socket、pid、日志 | 删除 |
 
-卸载时默认保留节点身份，重装后无需重新登录。如果想彻底清除，先执行 `su -c touch /data/adb/tailscale-next/purge-on-uninstall`，再卸载。
+卸载时默认保留节点身份，重装后无需重新登录。如果想彻底清除，先执行 `su -c touch /data/adb/tailmask/purge-on-uninstall`，再卸载。
 
 ### MagicDNS
 
@@ -175,3 +177,5 @@ flowchart TD
 ## License
 
 BSD-3-Clause，与上游 Tailscale 相同。
+
+Tailmask 是独立的社区项目，与 Tailscale Inc. 没有关联。Tailscale 是 Tailscale Inc. 的商标。

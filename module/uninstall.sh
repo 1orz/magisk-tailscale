@@ -1,6 +1,6 @@
 #!/system/bin/sh
 # Runs at boot after the module was removed in the manager.
-DATA_DIR=/data/adb/tailscale-next
+DATA_DIR=/data/adb/tailmask
 
 # The node identity (state/) and settings (config/) are kept so that a
 # reinstall stays logged in. Create $DATA_DIR/purge-on-uninstall to have

@@ -34,7 +34,7 @@ index b7d87f9..b31b001 100644
  	addrCache map[uint32]map[netip.Addr]bool
  }
  
-+// magisk-tailscale-next: rule events are fib_rule_hdr messages with FRA_*
++// tailmask: rule events are fib_rule_hdr messages with FRA_*
 +// attributes, not routes. Android's netd deletes rules carrying an 8-byte
 +// FRA_UID_RANGE, attribute 20, which the route parser takes for the 1-byte
 +// RTA_PREF and rejects; its per-network tables also exceed the header's

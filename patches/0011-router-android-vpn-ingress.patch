@@ -102,7 +102,7 @@ index 5466a09..3b756a7 100644
 +// acceptCGNATFromLoopback is whether the CGNAT drop rules accept CGNAT
 +// traffic arriving on lo.
 +//
-+// magisk-tailscale-next: on Android, the router hands packets addressed to
++// tailmask: on Android, the router hands packets addressed to
 +// this node from the tun to lo (see router_androidroot_linux.go), so CGNAT
 +// traffic on lo is tailnet traffic. It can't be spoofed from outside the
 +// device: lo only carries packets sent by the device itself, and sending one

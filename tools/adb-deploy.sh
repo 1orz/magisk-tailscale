@@ -15,7 +15,7 @@ STAGE="$BUILD_DIR/module"
 
 ADB=(adb "$@")
 MODDIR="/data/adb/modules/$MODULE_ID"
-DATA_DIR="/data/adb/tailscale-next"
+DATA_DIR="/data/adb/tailmask"
 
 [ "$("${ADB[@]}" shell id -u | tr -d '\r')" = 0 ] || die "adb shell is not root; run: adb root"
 

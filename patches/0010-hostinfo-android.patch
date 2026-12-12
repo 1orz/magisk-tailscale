@@ -33,7 +33,7 @@ index 0000000..83ce54b
 +	"tailscale.com/version/distro"
 +)
 +
-+// magisk-tailscale-next: Android's kernel hostname is "localhost", so every
++// tailmask: Android's kernel hostname is "localhost", so every
 +// rooted phone would join the tailnet as localhost, localhost-1, ... Name
 +// it after the device, like the official app does, unless the hostname was
 +// set to something else.

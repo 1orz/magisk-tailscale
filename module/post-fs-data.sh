@@ -1,6 +1,6 @@
 #!/system/bin/sh
 # Runs early in boot and blocks it: keep this short, no network, no sleeps.
-DATA_DIR=/data/adb/tailscale-next
+DATA_DIR=/data/adb/tailmask
 
 mkdir -p "$DATA_DIR/run" "$DATA_DIR/logs"
 rm -f "$DATA_DIR/run/"*.pid "$DATA_DIR/run/tailscaled.sock"

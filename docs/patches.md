@@ -12,7 +12,7 @@
 
 | 补丁 | 作用 |
 |---|---|
-| `0000-paths-android-module-socket` | 在 Android 上，当 `/data/adb/tailscale-next/run` 存在时，CLI 默认使用其中的 socket，所以 `tailscale status` 不需要加 `--socket` |
+| `0000-paths-android-module-socket` | 在 Android 上，当 `/data/adb/tailmask/run` 存在时，CLI 默认使用其中的 socket，所以 `tailscale status` 不需要加 `--socket` |
 | `0001-distro-android` | `version/distro` 新增 `Android`，检测 `/dev/__properties__`（与上游 androidbin 相同）。管理后台显示的发行版也会变成 android |
 | `0002-fwmark-android` | 上游的 fwmark 占用 bit 16–23（bypass 为 0x80000，subnet 为 0x40000），与 netd 的 [Fwmark](https://android.googlesource.com/platform/system/netd/+/master/include/Fwmark.h) 权限位（bit 18–19）冲突。在 Android 上改为使用 bit 25–28（mask 0x1e000000），并在 tailscaled 自己 socket 的 SO_MARK 上额外设置 netd 的 protectedFromVpn 位（bit 17），这样其他 VPN App 的规则不会截走它的流量。为此，这几个常量改成了变量；顺带修正了 iptables 判断 CONNMARK 规则是否已存在时写死的 `ctmask 0xff0000` |
 | `0003-router-android-rules` | 上游规则 5210/5230/5250 会把 bypass 流量依次导向 main、default 表和 unreachable。Android 的 main 表里没有默认路由，于是 tailscaled 连不上控制面（模拟器上已复现：`connect: network is unreachable`）。在 Android 上只安装一条规则：`10570: not fwmark bypass → lookup 52`，位于 netd 的 legacy_system（10000）之后、按应用划分的 VPN 和网络规则（11000+）之前。tailnet 路由，以及使用 exit node 时的默认路由，优先于其他 VPN；其余流量和 tailscaled 自己的流量照常交给 netd 处理 |

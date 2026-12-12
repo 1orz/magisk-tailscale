@@ -17,7 +17,7 @@ export function AboutCard() {
         <div className="flex items-center gap-3">
           <Logo className="size-12 rounded-xl" />
           <div className="min-w-0">
-            <p className="font-heading text-base font-semibold">Tailscale Next</p>
+            <p className="font-heading text-base font-semibold">Tailmask</p>
             <p className="truncate text-sm text-muted-foreground">
               {service.data
                 ? `${service.data.moduleVersion} · Tailscale ${service.data.tailscaleVersion}`

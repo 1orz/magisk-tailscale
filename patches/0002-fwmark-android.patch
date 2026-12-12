@@ -67,7 +67,7 @@ index 3a7a4cf..77f326e 100644
 +// that another VPN app's routing rules don't capture them.
 +const AndroidProtectedFromVPNMarkNum = 0x20000
 +
-+// magisk-tailscale-next: on Android, netd owns the low bits of every packet
++// tailmask: on Android, netd owns the low bits of every packet
 +// mark (see Fwmark.h in AOSP's system/netd): bits 0-15 the network ID, 16
 +// explicitlySelected, 17 protectedFromVpn, 18-19 permission and 20
 +// uidBillingDone. The bits 16:23 used above collide with those, so there

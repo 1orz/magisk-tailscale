@@ -5,7 +5,10 @@
 
 SKIPUNZIP=1
 
-DATA_DIR=/data/adb/tailscale-next
+DATA_DIR=/data/adb/tailmask
+# This module's ID and data directory before it was renamed to Tailmask.
+PREVIOUS_ID=magisk-tailscale-next
+PREVIOUS_DATA_DIR=/data/adb/tailscale-next
 LEGACY_ID=magisk-tailscaled
 LEGACY_DATA_DIR=/data/adb/tailscale
 
@@ -29,6 +32,22 @@ mkdir -p "$DATA_DIR/state" "$DATA_DIR/config" "$DATA_DIR/run" "$DATA_DIR/logs"
 chmod 0700 "$DATA_DIR"
 if [ ! -f "$DATA_DIR/config/settings.conf" ]; then
 	cp "$MODPATH/defaults/settings.conf" "$DATA_DIR/config/settings.conf"
+fi
+
+# Under its new ID, managers install this module next to the one it was
+# renamed from instead of replacing it. Carry the node's identity and
+# settings over, and have the manager remove the old module at the next
+# reboot; until then its daemon keeps the device on the tailnet.
+if [ -d "$PREVIOUS_DATA_DIR/state" ] && [ ! -f "$DATA_DIR/state/tailscaled.state" ]; then
+	ui_print "- Migrating login state and settings from $PREVIOUS_ID"
+	cp -pR "$PREVIOUS_DATA_DIR/state/." "$DATA_DIR/state/"
+	if [ -f "$PREVIOUS_DATA_DIR/config/settings.conf" ]; then
+		cp -p "$PREVIOUS_DATA_DIR/config/settings.conf" "$DATA_DIR/config/settings.conf"
+	fi
+fi
+if [ -d "/data/adb/modules/$PREVIOUS_ID" ]; then
+	ui_print "- The $PREVIOUS_ID module will be removed at the next reboot"
+	touch "/data/adb/modules/$PREVIOUS_ID/remove"
 fi
 
 # The legacy magisk-tailscaled module runs its own tailscaled on the same

@@ -13,7 +13,7 @@ import path from "node:path"
 import type { IncomingMessage } from "node:http"
 import type { Plugin } from "vite"
 
-const MODULE_TSCTL = "/data/adb/modules/magisk-tailscale-next/system/bin/tsctl"
+const MODULE_TSCTL = "/data/adb/modules/tailmask/system/bin/tsctl"
 export const DEV_HEADER = "x-tsnext-dev"
 
 // splitWords splits a command into words: bare words of safe characters
